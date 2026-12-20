@@ -28,6 +28,17 @@ ollama pull qwen2.5vl:3b
 
 ## نصب اختیاری بر اساس قابلیت
 
+### ساخت تصویر واقعی از چت
+
+ساخت تصویر به یک سرویس جداگانه نیاز دارد؛ مدل متنی Ollama و مدل بینایی `qwen2.5vl:3b` تصویر تولید نمی‌کنند. برنامه در حال حاضر API رابط [AUTOMATIC1111 Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API) را استفاده می‌کند.
+
+1. Stable Diffusion WebUI را طبق [راهنمای نصب رسمی پروژه](https://github.com/AUTOMATIC1111/stable-diffusion-webui#installation-on-windows-10-11-with-nvidia-gpus) نصب کن و یک مدل تصویری سازگار (checkpoint) جداگانه دریافت کن.
+2. در `webui-user.bat` مقدار `COMMANDLINE_ARGS=--api` را تنظیم کن و WebUI را اجرا و باز نگه دار.
+3. در تنظیمات Parking AI، آدرس مولد تصویر را روی `http://127.0.0.1:7860` بگذار.
+4. در چت بنویس «تصویر یک موجود زنده بساز». خروجی PNG داخل چت دیده می‌شود و در پوشهٔ `generated_images/` ذخیره می‌شود.
+
+وزن مدل تصویری داخل Git نیست و باید جداگانه نصب شود. اجرای مدل روی CPU ممکن است بسیار کند باشد؛ GPU سازگار پیشنهاد می‌شود. API بدون احراز هویت را روی اینترنت عمومی باز نکن.
+
 ### پاسخ و تشخیص صوتی فارسی
 
 بسته‌های Python صوتی با `setup.bat` نصب می‌شوند؛ وزن مدل‌ها داخل Git نیستند. برای فعال‌کردن صدا، مدل‌های Vosk و Piper را جداگانه بگیر و این مسیرها را بساز:
