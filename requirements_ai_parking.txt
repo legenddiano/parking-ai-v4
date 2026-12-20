@@ -1,0 +1,6 @@
+requests
+pyserial
+python-docx
+pypdf
+pillow
+pytesseract

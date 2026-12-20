@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+*.bak*
+.venv/
+venv/
+env/
+logs/
+**/logs/
+*.db
+*.db-*
+config.json
+apps.json
+agent_state.json
+smart_parking_memory.json
+generated_images/
+aiparking.rar
+*.part
+*.tmp
+.vscode/
+.DS_Store
+Thumbs.db
+# Local knowledge sources and model weights (not part of source-only GitHub repo)
+/knowledge/ai_parking_pro_v3.py
+/knowledge/ai_parking_pro_v4.py
+/knowledge/my_files/Desktop_Usage_Guide_FA.txt
+/knowledge/my_files/PARKING/
+/knowledge/my_files/ai_parking_pro_v3 .py
+/knowledge/my_files/che_begam/
+/knowledge/my_files/requirements_ai_parking.txt
+/models/tts/
+/models/vosk-model-small-fa-0.42/
