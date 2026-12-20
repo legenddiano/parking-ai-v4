@@ -38,6 +38,7 @@ ollama pull qwen2.5vl:3b
 - `ai_parking_pro_v4.py` — برنامهٔ اصلی
 - `agent_tools.py` — ابزارهای چت و سیستم
 - `parking_3d.py` — نمای سه‌بعدی
-- `voice_input.py`, `voice_output.py` — ورودی و خروجی صوتی`n- `arduino/parking_controller.ino` — firmware برای Arduino Mega
+- `voice_input.py`, `voice_output.py` — ورودی و خروجی صوتی
+- `arduino/parking_controller.ino` — firmware برای Arduino Mega
 - `assets/parking_assembly/` — مدل‌های سه‌بعدی سبک برنامه
 - `knowledge/my_files/smart_parking_ai_knowledge_pack/knowledge/` — بستهٔ دانش متنی
