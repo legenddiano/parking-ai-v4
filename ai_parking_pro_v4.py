@@ -4301,6 +4301,8 @@ class App:
 
         self.client = OllamaClient(cfg)
 
+        self.pending_arduino_commands = {}
+
         self.policy = PathPolicy([APP_DIR], state_file=APP_DIR / "agent_state.json")
 
         self.registry = AppRegistry(APP_DIR / "apps.json")
@@ -5283,11 +5285,33 @@ class App:
 
     def handle_component_serial_line(self, line):
 
+        line = str(line or "").strip()
+
+        if line.startswith("ACK:"):
+
+            ack = line.partition(":")[2].strip().lower()
+
+            sent_at = self.pending_arduino_commands.pop(ack, None)
+
+            if sent_at is not None:
+
+                labels = {"open": "بازکردن راه‌بند", "close": "بستن راه‌بند", "up": "بالا بردن موتور",
+
+                          "down": "پایین آوردن موتور", "stop": "توقف موتور"}
+
+                self.add_message("AI PARKING • Arduino", f"برد فرمان «{labels.get(ack, ack)}» را پذیرفت؛ این فقط تأیید دریافت فرمان است.")
+
+        elif line.startswith("ERR:UNKNOWN_COMMAND:"):
+
+            rejected = line.rsplit(":", 1)[-1].strip().lower()
+
+            if self.pending_arduino_commands.pop(rejected, None) is not None:
+
+                self.add_message("AI PARKING • Arduino", f"برد فرمان «{rejected}» را نشناخت؛ firmware فعلی Mega را بررسی کن.")
+
         if not hasattr(self, "component_values"):
 
             return
-
-        line = str(line or "").strip()
 
         if line.startswith("BT_COMMAND:"):
 
@@ -6223,19 +6247,53 @@ class App:
 
     def send_arduino(self, cmd):
 
+        command = str(cmd).strip()
+
         try:
 
-            self.arduino.send_line(cmd)
+            self.arduino.send_line(command)
 
-            self.append_serial(time.time(), ">> " + cmd, True, tx=True)
+            self.append_serial(time.time(), ">> " + command, True, tx=True)
 
-            self.add_message("AI PARKING • Arduino", f"فرمان {cmd} ارسال شد.")
+            expected_ack = command.partition("|")[0].strip().lower()
 
-            log.info("arduino command sent: %s", cmd)
+            if expected_ack in {"open", "close", "up", "down", "stop", "lcd", "lcd_clear", "lcd_auto", "lcd_status"}:
+
+                sent_at = time.monotonic()
+
+                self.pending_arduino_commands[expected_ack] = sent_at
+
+                self.root.after(3000, lambda c=expected_ack, t=sent_at: self.check_arduino_ack_timeout(c, t))
+
+                self.add_message("AI PARKING • Arduino", f"فرمان {command} ارسال شد؛ منتظر تأیید بردم.")
+
+            else:
+
+                self.add_message("AI PARKING • Arduino", f"فرمان {command} ارسال شد.")
+
+            log.info("arduino command sent: %s", command)
 
         except Exception as exc:
 
             self.add_message("AI PARKING • Arduino", f"ارسال نشد: {exc}")
+
+
+
+    def check_arduino_ack_timeout(self, command, sent_at):
+
+        if self.pending_arduino_commands.get(command) != sent_at:
+
+            return
+
+        self.pending_arduino_commands.pop(command, None)
+
+        self.add_message(
+
+            "AI PARKING • Arduino",
+
+            f"برای فرمان «{command}» تأیید سریال از برد نرسید. پورت انتخاب‌شده و بارگذاری firmware پروژه روی Mega را بررسی کن.",
+
+        )
 
 
 
