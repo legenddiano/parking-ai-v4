@@ -18,7 +18,7 @@
   "auto_connect": true,
   "auto_reconnect": true,
   "sound_alerts": true,
-  "vision_model": "qwen2.5vl:3b",
+  "vision_model": "moondream",
   "play_max_steps": 10,
   "play_step_delay": 0.8,
   "play_launch_wait": 3,

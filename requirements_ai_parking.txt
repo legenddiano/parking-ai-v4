@@ -3,4 +3,5 @@ pyserial
 python-docx
 pypdf
 pillow
+pyautogui
 pytesseract

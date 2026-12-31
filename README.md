@@ -21,10 +21,10 @@ ollama pull qwen2.5:3b
 برای تحلیل تصویر این مدل را هم بگیر:
 
 ```powershell
-ollama pull qwen2.5vl:3b
+ollama pull moondream
 ```
 
-بعد `run.bat` را اجرا کن. مدل بینایی `qwen2.5vl:3b` به Ollama نسخهٔ 0.7.0 یا جدیدتر نیاز دارد.
+بعد `run.bat` را اجرا کن. مدل بینایی `moondream` تقریباً ۱٫۶۵ گیگابایت است.
 
 ## نصب اختیاری بر اساس قابلیت
 
@@ -39,6 +39,12 @@ ollama pull qwen2.5vl:3b
 
 وزن مدل تصویری داخل Git نیست و باید جداگانه نصب شود. اجرای مدل روی CPU ممکن است بسیار کند باشد؛ GPU سازگار پیشنهاد می‌شود. API بدون احراز هویت را روی اینترنت عمومی باز نکن.
 
+### کنترل صفحه با Skydive محلی
+
+در کادر چت کار موردنظر را بنویس و دکمهٔ `Skydive` را بزن. برنامه از نمایشگر اصلی عکس می‌گیرد و آن را به Ollama محلی می‌فرستد؛ مدل بینایی هر بار فقط یک کلیک، کلید یا متن پیشنهاد می‌دهد و قبل از اجرای همان اقدام، تأیید جداگانه می‌گیرد. پس از شروع، ۳ ثانیه برای فعال‌کردن پنجرهٔ هدف فرصت داری. با دکمهٔ توقف یا `Esc` حالت را متوقف کن. این قابلیت به نصب `moondream` و بسته‌های `pyautogui` و `pillow` نیاز دارد؛ `setup.bat` بسته‌های Python را نصب می‌کند.
+
+Skydive این پروژه پیاده‌سازی محلی مشابه است و به سرویس اختصاصی Skydive در ChatGPT وصل نمی‌شود. تصویر صفحه فقط به Ollama روی همین کامپیوتر فرستاده می‌شود.
+
 ### پاسخ و تشخیص صوتی فارسی
 
 بسته‌های Python صوتی با `setup.bat` نصب می‌شوند؛ وزن مدل‌ها داخل Git نیستند. برای فعال‌کردن صدا، مدل‌های Vosk و Piper را جداگانه بگیر و این مسیرها را بساز:
@@ -50,7 +56,7 @@ ollama pull qwen2.5vl:3b
 
 ### Arduino Mega
 
-Arduino IDE را نصب کن، کتابخانهٔ `LiquidCrystal_I2C` را از Library Manager اضافه کن و فایل `arduino/parking_controller.ino` را روی Mega آپلود کن. برای کار واقعی، برد و قطعات باید طبق سیم‌کشی پروژه وصل باشند و پورت COM درست در تنظیمات برنامه انتخاب شود.
+Arduino IDE را نصب کن، کتابخانهٔ `LiquidCrystal_I2C` را از Library Manager اضافه کن و فایل `arduino/parking_controller/parking_controller.ino` را روی Mega آپلود کن. برای کار واقعی، برد و قطعات باید طبق سیم‌کشی پروژه وصل باشند و پورت COM درست در تنظیمات برنامه انتخاب شود.
 
 ### OCR از تصویر یا سند اسکن‌شده
 
@@ -70,6 +76,6 @@ Arduino IDE را نصب کن، کتابخانهٔ `LiquidCrystal_I2C` را از 
 - `agent_tools.py` — ابزارهای چت و سیستم
 - `parking_3d.py` — نمای سه‌بعدی
 - `voice_input.py`, `voice_output.py` — ورودی و خروجی صوتی
-- `arduino/parking_controller.ino` — firmware برای Arduino Mega
+- `arduino/parking_controller/parking_controller.ino` — firmware برای Arduino Mega
 - `assets/parking_assembly/` — مدل‌های سه‌بعدی سبک برنامه
 - `knowledge/my_files/smart_parking_ai_knowledge_pack/knowledge/` — بستهٔ دانش متنی

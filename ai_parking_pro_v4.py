@@ -158,7 +158,8 @@ log = logging.getLogger("parking")
 
 
 
-from agent_tools import (PathPolicy, AppRegistry, SystemTools, PlayAgent, WindowsIO, ask_vision,  # noqa: E402
+from agent_tools import (PathPolicy, AppRegistry, SystemTools, PlayAgent, SkydiveAgent, WindowsIO,
+                         ask_vision, ask_skydive,  # noqa: E402
 
                          detect_arduino_command, detect_arduino_connection_intent, detect_diagnostic_request,
 
@@ -472,7 +473,7 @@ class Config:
 
     sound_alerts: bool = True
 
-    vision_model: str = "qwen2.5vl:3b"   # مدل بینایی برای بازی کردن (ollama pull ...)
+    vision_model: str = "moondream"   # مدل بینایی محلی سبک برای Skydive و بازی
 
     play_max_steps: int = 60
 
@@ -4319,6 +4320,16 @@ class App:
 
         self.play_launch_job = None
 
+        self.skydive_stop = threading.Event()
+
+        self.skydive_thread = None
+
+        self.skydive_start_job = None
+
+        self.skydive_active = False
+
+        self.skydive_io = None
+
         self.developer_mode = False
 
         self.busy = False
@@ -4762,6 +4773,11 @@ class App:
         self.generate_image_btn = self.btn(image_tools, "🎨 ساخت تصویر", self.start_image_generation,
                                            padx=10, pady=4)
         self.generate_image_btn.pack(side="left", padx=(0, 8))
+
+        self.skydive_btn = self.btn(image_tools, "🪂 Skydive", self.start_skydive,
+                                    bg=c["blue"], fg="white", padx=10, pady=4)
+
+        self.skydive_btn.pack(side="left", padx=(0, 8))
         self.image_attachment_label = self.lbl(image_tools, "عکسی پیوست نیست", size=8)
         self.image_attachment_label.pack(side="left", fill="x", expand=True)
         self.lbl(bottom, "Enter = خط جدید  •  Ctrl+Enter = ارسال  •  Esc = توقف  •  عکس هنگام ارسال به Ollama تنظیم‌شده می‌رود",
@@ -6545,6 +6561,171 @@ class App:
 
 
 
+    # ───── Skydive محلی: دیدن صفحه و پیشنهاد اقدام با تأیید کاربر ─────
+
+    def start_skydive(self):
+
+        if sys.platform != "win32":
+            self.add_message("AI PARKING • Skydive", "کنترل صفحه فقط روی ویندوز پشتیبانی می‌شود.")
+            return
+
+        if self.busy or self.skydive_active or (self.skydive_thread and self.skydive_thread.is_alive()):
+            self.add_message("AI PARKING • Skydive", "ابتدا کار فعلی را تمام یا متوقف کن.")
+            return
+
+        task = strip_bidi_controls(self.input.get("1.0", "end")).strip()
+        if not task:
+            task = simpledialog.askstring("Skydive", "بگو روی صفحه چه کاری انجام بدهم:", parent=self.root)
+            task = strip_bidi_controls(task or "").strip()
+        if not task:
+            return
+
+        ollama_host = urllib.parse.urlsplit(str(self.cfg.ollama_url)).hostname
+        if ollama_host not in {"localhost", "127.0.0.1", "::1"}:
+            self.add_message("AI PARKING • Skydive", "برای خصوصی‌ماندن تصویر صفحه، Skydive فقط با Ollama روی همین کامپیوتر کار می‌کند.")
+            return
+
+        missing = [name for name in ("pyautogui", "PIL") if importlib.util.find_spec(name) is None]
+        if missing:
+            self.add_message("AI PARKING • Skydive", "برای این قابلیت لازم است:  pip install pyautogui pillow")
+            return
+
+        model = self.cfg.vision_model
+        if self.ollama_models and not any(name == model or name.split(":")[0] == model
+                                          for name in self.ollama_models):
+            self.add_message("AI PARKING • Skydive", f"مدل بینایی «{model}» نصب نیست؛ در Ollama اجرا کن: ollama pull {model}")
+            return
+
+        accepted = messagebox.askyesno(
+            "شروع Skydive محلی",
+            "این حالت از صفحه عکس می‌گیرد و برای تحلیل به مدل بینایی محلی می‌فرستد. "
+            "هر کلیک، فشردن کلید یا متن پیش از اجرا جداگانه برای تأیید به تو نشان داده می‌شود.\n\n"
+            "بعد از شروع، پنجره‌ای را که می‌خواهی روی آن کار شود فعال کن. "
+            "رمز، کد ورود، پرداخت یا ارسال/انتشار پیام را به این حالت نسپار.\n\nشروع شود؟",
+            parent=self.root)
+        if not accepted:
+            return
+
+        self.input.delete("1.0", "end")
+        self.stop_speech()
+        self.skydive_stop.clear()
+        self.skydive_active = True
+        self.busy = True
+        self.send.pack_forget()
+        self.stop_btn.pack(fill="both", expand=True)
+        self.add_message("YOU", f"🪂 Skydive: {task}")
+        self.add_message("AI PARKING • Skydive", "۳ ثانیه فرصت داری پنجرهٔ هدف را فعال کنی؛ توقف با دکمهٔ ⏹ توقف یا Esc.")
+        self.set_status("STARTING SKYDIVE...")
+        self.skydive_start_job = self.root.after(3000, lambda t=task: self._begin_skydive(t))
+
+
+    def _begin_skydive(self, task):
+
+        self.skydive_start_job = None
+        if self.skydive_stop.is_set():
+            self.render_skydive_done("stopped")
+            return
+        try:
+            io = WindowsIO()
+            hwnd = io.foreground()
+            title = io.title(hwnd) if hwnd else ""
+            rect = io.screen_rect()
+        except Exception as exc:
+            self.events.put(("skydive_done", f"error: {exc}"))
+            return
+        if (not hwnd or hwnd == self.root.winfo_id() or title == self.root.title()
+                or rect[2] - rect[0] < 300 or rect[3] - rect[1] < 200):
+            self.events.put(("skydive_done", "target_missing"))
+            return
+
+        self.skydive_io = io
+        self.set_status("SKYDIVE ACTIVE...")
+        self.add_message("AI PARKING • Skydive", f"پنجرهٔ جلویی: «{title or 'بدون عنوان'}». هر اقدام پیش از اجرا تأیید می‌خواهد.")
+        agent = SkydiveAgent(
+            task, io,
+            lambda png, goal, history: ask_skydive(self.client.base, self.cfg.vision_model, png, goal, history),
+            self._request_skydive_confirmation, hwnd, rect,
+            log=lambda text: self.events.put(("skydive_log", text)),
+            stop_event=self.skydive_stop)
+
+        def worker():
+            try:
+                reason = agent.run()
+            except Exception as exc:
+                reason = "failsafe" if "FailSafe" in type(exc).__name__ else f"error: {exc}"
+            self.events.put(("skydive_done", reason))
+
+        self.skydive_thread = threading.Thread(target=worker, daemon=True, name="LocalSkydive")
+        self.skydive_thread.start()
+
+
+    def _request_skydive_confirmation(self, action, hwnd):
+
+        request = {"action": action, "hwnd": hwnd, "event": threading.Event(), "approved": False}
+        self.events.put(("skydive_confirm", request))
+        while not request["event"].wait(0.1):
+            if self.skydive_stop.is_set():
+                return False
+        return request["approved"]
+
+
+    def confirm_skydive_action(self, request):
+
+        action, hwnd = request["action"], request["hwnd"]
+        try:
+            if self.skydive_stop.is_set() or not self.skydive_io or self.skydive_io.foreground() != hwnd:
+                return
+            if action["action"] == "click":
+                details = f"کلیک {action['button']} در مختصات {action['x']}، {action['y']}"
+            elif action["action"] == "press":
+                details = f"فشردن کلید {action['key']}"
+            else:
+                details = f"تایپ این متن:\n\n{action['text']}"
+            reason = action.get("reason", "")
+            prompt = f"Skydive این اقدام را پیشنهاد کرده:\n\n{details}"
+            if reason:
+                prompt += f"\n\nدلیل مدل: {reason}"
+            prompt += "\n\nفقط اگر پنجره و اقدام درست است، تأیید کن."
+            approved = messagebox.askyesno("تأیید اقدام Skydive", prompt, parent=self.root)
+            if approved and not self.skydive_stop.is_set():
+                if self.skydive_io.activate(hwnd):
+                    request["approved"] = True
+                else:
+                    self.add_message("AI PARKING • Skydive", "پنجرهٔ هدف دوباره فعال نشد؛ اقدامی اجرا نشد و حالت متوقف شد.")
+                    self.skydive_stop.set()
+        except Exception as exc:
+            self.add_message("AI PARKING • Skydive", f"تأیید اقدام ناموفق بود: {exc}")
+        finally:
+            request["event"].set()
+
+
+    def render_skydive_done(self, reason):
+
+        texts = {"done": "Skydive کار را تمام کرد.",
+                 "guided": "مدل راهنمایی متنی داد و اقدامی انجام نداد.",
+                 "declined": "اقدام رد شد؛ Skydive متوقف شد.",
+                 "stopped": "Skydive متوقف شد.",
+                 "focus_changed": "پنجرهٔ فعال تغییر کرد؛ برای جلوگیری از اقدام روی پنجرهٔ اشتباه متوقف شد.",
+                 "target_missing": "پنجرهٔ هدف پیدا نشد؛ Skydive شروع نشد.",
+                 "invalid_output": "مدل چند بار اقدام نامعتبر پیشنهاد داد؛ Skydive متوقف شد.",
+                 "max_steps": "Skydive به سقف ۴۰ مرحله رسید.",
+                 "failsafe": "توقف اضطراری ماوس فعال شد."}
+        self.skydive_active = False
+        self.skydive_start_job = None
+        self.skydive_thread = None
+        self.skydive_io = None
+        self.busy = False
+        self.stop_btn.pack_forget()
+        self.send.pack(fill="both", expand=True)
+        if reason.startswith("error:"):
+            message = f"خطای Skydive: {reason.partition(':')[2].strip()}"
+        else:
+            message = texts.get(reason, f"Skydive پایان یافت: {reason}")
+        self.add_message("AI PARKING • Skydive", message)
+        self.set_status("READY")
+
+
+
     def translate_ai_arduino(self):
 
         request_text = self.ai_arduino_input.get().strip()
@@ -6808,6 +6989,18 @@ No arbitrary pin control or undocumented operations exist.
                 elif kind == "play_done":
 
                     self.render_play_done(payload)
+
+                elif kind == "skydive_log":
+
+                    self.add_message("AI PARKING • Skydive", payload)
+
+                elif kind == "skydive_confirm":
+
+                    self.confirm_skydive_action(payload)
+
+                elif kind == "skydive_done":
+
+                    self.render_skydive_done(payload)
 
                 elif kind == "image_generated":
                     self.render_generated_image(payload)
@@ -8176,6 +8369,19 @@ No arbitrary pin control or undocumented operations exist.
 
     def stop_generation(self):
 
+        if self.skydive_active:
+            self.skydive_stop.set()
+            if self.skydive_start_job:
+                try:
+                    self.root.after_cancel(self.skydive_start_job)
+                except tk.TclError:
+                    pass
+                self.skydive_start_job = None
+                self.render_skydive_done("stopped")
+            else:
+                self.set_status("STOPPING SKYDIVE...")
+            return
+
         self.play_stop.set()
 
         if self.busy:
@@ -9217,6 +9423,8 @@ No arbitrary pin control or undocumented operations exist.
 
 
     def close(self):
+
+        self.skydive_stop.set()
 
         self.play_stop.set()
 
