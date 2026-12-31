@@ -3169,13 +3169,15 @@ class OllamaClient:
 
         """برمی‌گرداند done_reason: 'stop' | 'length' | 'cancelled'."""
 
-        self._cancel.clear()
-
         self.last_think_fallback = False
 
-        if cancel_event is not None and cancel_event.is_set():
+        request_cancel = cancel_event if cancel_event is not None else self._cancel
 
-            self._cancel.set()
+        if cancel_event is None:
+            self._cancel.clear()
+
+        if request_cancel.is_set():
+            return "cancelled"
 
         cfg = self.cfg
 
@@ -3191,7 +3193,7 @@ class OllamaClient:
 
             try:
 
-                return self._run(payload, on_token, on_thinking)
+                return self._run(payload, on_token, on_thinking, request_cancel)
 
             except requests.HTTPError as e:
 
@@ -3215,7 +3217,7 @@ class OllamaClient:
 
 
 
-    def _run(self, payload, on_token, on_thinking):
+    def _run(self, payload, on_token, on_thinking, cancel_event):
 
         reason, told_thinking = "stop", False
 
@@ -3225,7 +3227,7 @@ class OllamaClient:
 
             for line in r.iter_lines(decode_unicode=True):
 
-                if self._cancel.is_set():
+                if cancel_event.is_set():
 
                     return "cancelled"
 
@@ -4330,6 +4332,16 @@ class App:
         self.skydive_active = False
 
         self.skydive_io = None
+
+        self.skydive_chat_busy = False
+
+        self.skydive_chat_cancel = threading.Event()
+
+        self.skydive_chat_client = None
+
+        self.skydive_target_wait_deadline = None
+
+        self.skydive_wait_notice = False
 
         self.developer_mode = False
 
@@ -6674,8 +6686,11 @@ class App:
         self.skydive_stop.clear()
         self.skydive_active = True
         self.busy = True
-        self.send.pack_forget()
-        self.stop_btn.pack(fill="both", expand=True)
+        self.skydive_target_wait_deadline = time.monotonic() + 150
+        self.skydive_wait_notice = False
+        self.stop_btn.configure(text="⏹ توقف Skydive")
+        self.send.pack(fill="both", expand=True)
+        self.stop_btn.pack(fill="x", pady=(4, 0))
         self.add_message("YOU", f"🪂 Skydive: {task}")
         self.add_message("AI PARKING • Skydive", "۱۰ ثانیه فرصت داری با Alt+Tab پنجرهٔ هدف را فعال کنی؛ توقف با دکمهٔ ⏹ توقف یا Esc.")
         self.set_status("STARTING SKYDIVE...")
@@ -6693,25 +6708,39 @@ class App:
             io = WindowsIO()
             hwnd = io.foreground()
             title = io.title(hwnd) if hwnd else ""
-            rect = io.screen_rect()
+            rect = io.rect(hwnd) if hwnd else io.screen_rect()
         except Exception as exc:
             self.events.put(("skydive_done", f"error: {exc}"))
             return
         pet_title = self.pet_overlay.window.title() if self.pet_overlay else ""
-        if (not hwnd or hwnd == self.root.winfo_id() or title == self.root.title() or title == pet_title
+        own_windows = {io.root_window(self.root.winfo_id())}
+        if self.pet_overlay:
+            own_windows.add(io.root_window(self.pet_overlay.window.winfo_id()))
+        if hwnd in own_windows and time.monotonic() < (self.skydive_target_wait_deadline or 0):
+            if not self.skydive_wait_notice:
+                self.add_message("AI PARKING • Skydive",
+                                 "منتظر انتخاب پنجرهٔ هدفم. با Alt+Tab به برنامهٔ موردنظر برو؛ اگر سؤال بپرسی، مکث می‌کنم و بعداً ادامه می‌دهم.")
+                self.skydive_wait_notice = True
+            self.skydive_start_job = self.root.after(500, lambda t=task: self._begin_skydive(t))
+            return
+        if (not hwnd or hwnd in own_windows or title == self.root.title() or title == pet_title
                 or rect[2] - rect[0] < 300 or rect[3] - rect[1] < 200):
             self.events.put(("skydive_done", "target_missing"))
             return
 
         self.skydive_io = io
         self.set_status("SKYDIVE ACTIVE...")
-        self.add_message("AI PARKING • Skydive", f"پنجرهٔ جلویی: «{title or 'بدون عنوان'}». هر اقدام پیش از اجرا تأیید می‌خواهد.")
+        self.add_message("AI PARKING • Skydive",
+                         f"پنجرهٔ هدف: «{title or 'بدون عنوان'}». هر اقدام تأیید می‌خواهد. می‌توانی همین حالا سؤال بپرسی؛ با فعال‌کردن پنجرهٔ Parking AI، Skydive مکث می‌کند و با Alt+Tab به هدف برمی‌گردد.")
+        allowed_focus = {io.root_window(self.root.winfo_id())}
+        if self.pet_overlay:
+            allowed_focus.add(io.root_window(self.pet_overlay.window.winfo_id()))
         agent = SkydiveAgent(
             task, io,
             lambda png, goal, history: ask_skydive(self.client.base, self.cfg.vision_model, png, goal, history),
             self._request_skydive_confirmation, hwnd, rect,
             log=lambda text: self.events.put(("skydive_log", text)),
-            stop_event=self.skydive_stop)
+            stop_event=self.skydive_stop, allowed_focus_hwnds=allowed_focus)
 
         def worker():
             try:
@@ -6787,15 +6816,22 @@ class App:
         self.skydive_start_job = None
         self.skydive_thread = None
         self.skydive_io = None
-        self.busy = False
-        self.stop_btn.pack_forget()
-        self.send.pack(fill="both", expand=True)
+        self.skydive_target_wait_deadline = None
+        self.skydive_wait_notice = False
+        self.busy = self.skydive_chat_busy
+        if not self.skydive_chat_busy:
+            self.stop_btn.pack_forget()
+            self.stop_btn.configure(text="⏹ توقف")
+        else:
+            self.stop_btn.configure(text="⏹ توقف پاسخ")
+        if not self.send.winfo_manager():
+            self.send.pack(fill="both", expand=True)
         if reason.startswith("error:"):
             message = f"خطای Skydive: {reason.partition(':')[2].strip()}"
         else:
             message = texts.get(reason, f"Skydive پایان یافت: {reason}")
         self.add_message("AI PARKING • Skydive", message)
-        self.set_status("READY")
+        self.set_status("WAITING FOR CHAT..." if self.skydive_chat_busy else "READY")
         if self.pet_overlay:
             self.pet_overlay.set_status("آماده", ready=True)
 
@@ -7076,6 +7112,10 @@ No arbitrary pin control or undocumented operations exist.
                 elif kind == "skydive_done":
 
                     self.render_skydive_done(payload)
+
+                elif kind == "skydive_chat_done":
+
+                    self.finish_skydive_chat(payload)
 
                 elif kind == "image_generated":
                     self.render_generated_image(payload)
@@ -7688,7 +7728,8 @@ No arbitrary pin control or undocumented operations exist.
 
                              "نمونه: «گیت پارکینگ را باز کن»، «روی LCD بنویس سلام»، «جای خالی را روی LCD نشان بده»، «همه قطعات را تست کن».\n"
 
-                             "فرمان‌ها پیش از ارسال تأیید می‌خواهند؛ آزمون قطعات موتور و سروو را حرکت می‌دهد.")
+                             "فرمان‌ها پیش از ارسال تأیید می‌خواهند؛ آزمون قطعات موتور و سروو را حرکت می‌دهد.\n"
+                             "هنگام Skydive هم سؤال متنی بپرس؛ با بازکردن Parking AI مکث می‌کند و با Alt+Tab ادامه می‌دهد.")
 
         else:
 
@@ -7834,7 +7875,7 @@ No arbitrary pin control or undocumented operations exist.
 
     def start_voice_skydive(self):
 
-        if self.voice_busy or self.busy:
+        if self.voice_busy or (self.busy and not self.skydive_active) or self.skydive_chat_busy:
             self.add_message("AI PARKING • گفتار", "اول کار فعلی را تمام یا متوقف کن.")
             return
 
@@ -7852,7 +7893,7 @@ No arbitrary pin control or undocumented operations exist.
 
         """Record and transcribe one short Persian utterance locally."""
 
-        if self.voice_busy or self.busy:
+        if self.voice_busy or (self.busy and not self.skydive_active) or self.skydive_chat_busy:
             return
 
         self.stop_speech()
@@ -7926,6 +7967,14 @@ No arbitrary pin control or undocumented operations exist.
             self.add_message("AI PARKING • گفتار", message)
             self.speak_response(message)
         elif command_mode:
+            if self.skydive_active:
+                self.input.delete("1.0", "end")
+                self.input.insert("1.0", transcript.strip())
+                self.update_input_direction()
+                if self.pet_overlay:
+                    self.pet_overlay.set_status("در حال کار", ready=True)
+                self.send_message()
+                return
             self.add_message("YOU", f"🎙 فرمان: {transcript.strip()}")
             self.start_skydive(transcript.strip())
             if self.skydive_active:
@@ -7940,8 +7989,117 @@ No arbitrary pin control or undocumented operations exist.
                              "متن به کادر چت اضافه شد؛ برای ارسال، دکمهٔ ارسال را بزنید.")
 
         if self.pet_overlay:
-            self.pet_overlay.set_status("آماده", ready=True)
-        self.set_status("READY")
+            self.pet_overlay.set_status("در حال کار" if self.skydive_active else "آماده", ready=True)
+        self.set_status("SKYDIVE ACTIVE..." if self.skydive_active else "READY")
+
+    def start_skydive_chat(self, question):
+
+        if self.skydive_chat_busy:
+            self.add_message("AI PARKING", "یک پاسخ معمولی هنوز در حال آماده‌شدن است؛ سؤال بعدی را کمی بعد بفرست.")
+            return
+
+        if is_simple_greeting(question):
+            answer = "سلام! Skydive در پس‌زمینه ادامه می‌دهد. چه چیزی می‌خواهی بدانی؟"
+            self.add_message("JEV", answer)
+            self.speak_response(answer)
+            return
+
+        state = self.arduino.snapshot()
+        if self.cfg.quick_answers or is_status_question(question):
+            answer = quick_answer(question, state)
+            if answer:
+                self.add_message("AI PARKING ⚡", answer)
+                self.speak_response(answer)
+                return
+
+        self.skydive_chat_busy = True
+        self.busy = True
+        self.skydive_chat_cancel = threading.Event()
+        client = OllamaClient(self.cfg)
+        self.skydive_chat_client = client
+        if self.skydive_start_job and self.skydive_target_wait_deadline is not None:
+            self.skydive_target_wait_deadline = max(self.skydive_target_wait_deadline,
+                                                    time.monotonic() + 150)
+        self.set_status("SKYDIVE + THINKING...")
+        started = time.perf_counter()
+        cfg = self.cfg
+        history = list(self.history)
+        developer_mode = self.developer_mode
+        recent_events = self.store.recent_events(5)
+
+        def worker():
+            error, reason = None, "stop"
+            visible_parts = []
+            filt = ThinkFilter()
+
+            def collect(token):
+                visible = filt.feed(token)
+                if visible:
+                    visible_parts.append(visible)
+
+            try:
+                hits = self.kb.search(question, 3)
+                messages = build_messages(cfg, question, hits, state, history, developer_mode,
+                                          recent_events)
+                reason = client.stream(messages, collect, cancel_event=self.skydive_chat_cancel)
+                tail = filt.flush()
+                if tail:
+                    visible_parts.append(tail)
+            except requests.exceptions.ConnectionError:
+                error = "به Ollama وصل نشدم؛ مطمئن شو سرویس محلی اجراست."
+            except requests.exceptions.Timeout:
+                error = "زمان پاسخ Ollama تمام شد."
+            except requests.exceptions.HTTPError as exc:
+                if exc.response is not None and exc.response.status_code == 404:
+                    error = f"مدل «{cfg.model}» نصب نیست؛ در ترمینال اجرا کن: ollama pull {cfg.model}"
+                else:
+                    error = f"خطای Ollama: {exc}"
+            except Exception as exc:
+                log.exception("پاسخ موازی Skydive ناموفق بود")
+                error = f"پاسخ آماده نشد: {exc}"
+
+            self.events.put(("skydive_chat_done", {
+                "question": question, "answer": "".join(visible_parts).strip(), "error": error,
+                "truncated": reason == "length", "cancelled": reason == "cancelled",
+                "elapsed": time.perf_counter() - started}))
+
+        threading.Thread(target=worker, daemon=True, name="SkydiveChatReply").start()
+
+
+    def finish_skydive_chat(self, info):
+
+        self.skydive_chat_busy = False
+        self.skydive_chat_client = None
+        self.busy = self.skydive_active
+        answer = info.get("answer", "")
+        if info.get("error"):
+            self.add_message("AI PARKING", info["error"])
+        elif info.get("cancelled"):
+            self.add_message("AI PARKING", "پاسخ هم‌زمان متوقف شد؛ Skydive ادامه دارد." if self.skydive_active
+                             else "پاسخ متوقف شد.")
+        elif answer:
+            self.add_message("JEV", answer)
+            self._insert(f"\n⏱ {info.get('elapsed', 0.0):.1f}s\n", "dim")
+            if not info.get("truncated"):
+                self.history += [{"role": "user", "content": info["question"]},
+                                 {"role": "assistant", "content": answer}]
+                self.save_history()
+                self.speak_response(answer)
+            else:
+                self.add_message("AI PARKING", "پاسخ به سقف طول رسید و در حافظه ذخیره نشد.")
+        else:
+            self.add_message("AI PARKING", "مدل پاسخی برنگرداند؛ دوباره تلاش کن.")
+
+        if self.skydive_active:
+            self.stop_btn.configure(text="⏹ توقف Skydive")
+            self.set_status("SKYDIVE ACTIVE...")
+        else:
+            self.stop_btn.pack_forget()
+            self.stop_btn.configure(text="⏹ توقف")
+            self.set_status("READY")
+        if self.pet_overlay:
+            self.pet_overlay.set_status("در حال کار" if self.skydive_active else "آماده", ready=True)
+
 
     def send_message(self):
 
@@ -7953,6 +8111,44 @@ No arbitrary pin control or undocumented operations exist.
         image_path = self.image_attachment_path
 
         if not q and not image_path:
+
+            return
+
+        if self.skydive_active:
+
+            command = parse_command(q)
+
+            if command and command[0] == "stop":
+
+                self.input.delete("1.0", "end")
+
+                self.handle_command(q)
+
+                return
+
+            if self.skydive_chat_busy:
+
+                self.add_message("AI PARKING", "یک پاسخ در حال آماده‌شدن است؛ بعد از آن سؤال بعدی را بفرست.")
+
+                return
+
+            if image_path:
+
+                self.add_message("AI PARKING", "هنگام Skydive فعلاً فقط سؤال متنی بفرست تا کنترل پنجره قطع نشود.")
+
+                return
+
+            self.input.delete("1.0", "end")
+
+            self.stop_speech()
+
+            if q.startswith("/") and self.handle_command(q):
+
+                return
+
+            self.add_message("YOU", q)
+
+            self.start_skydive_chat(q)
 
             return
 
@@ -8421,6 +8617,7 @@ No arbitrary pin control or undocumented operations exist.
 
         if self.skydive_active:
             self.skydive_stop.set()
+            self.skydive_chat_cancel.set()
             if self.skydive_start_job:
                 try:
                     self.root.after_cancel(self.skydive_start_job)
@@ -8430,6 +8627,11 @@ No arbitrary pin control or undocumented operations exist.
                 self.render_skydive_done("stopped")
             else:
                 self.set_status("STOPPING SKYDIVE...")
+            return
+
+        if self.skydive_chat_busy:
+            self.skydive_chat_cancel.set()
+            self.set_status("STOPPING CHAT RESPONSE...")
             return
 
         self.play_stop.set()
