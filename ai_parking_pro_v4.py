@@ -81,6 +81,7 @@ from voice_input import (missing_components as voice_missing_components, record_
                          list_input_devices, record_input_level)
 
 from voice_output import PersianVoiceOutput
+from pet_overlay import ParkingPetOverlay
 
 
 
@@ -4336,6 +4337,9 @@ class App:
 
         self.voice_busy = False
 
+        self.voice_command_mode = False
+        self.pet_overlay = None
+
         self.voice_output_enabled = bool(getattr(cfg, "voice_output", True))
 
         self.voice_input_devices = list_input_devices()
@@ -4389,6 +4393,9 @@ class App:
         root.minsize(1120, 720)
 
         self.build_ui()
+
+        if sys.platform == "win32":
+            self.pet_overlay = ParkingPetOverlay(root, self.start_voice_skydive)
 
 
 
@@ -6563,7 +6570,7 @@ class App:
 
     # ───── Skydive محلی: دیدن صفحه و پیشنهاد اقدام با تأیید کاربر ─────
 
-    def start_skydive(self):
+    def start_skydive(self, task=None):
 
         if sys.platform != "win32":
             self.add_message("AI PARKING • Skydive", "کنترل صفحه فقط روی ویندوز پشتیبانی می‌شود.")
@@ -6573,12 +6580,26 @@ class App:
             self.add_message("AI PARKING • Skydive", "ابتدا کار فعلی را تمام یا متوقف کن.")
             return
 
-        task = strip_bidi_controls(self.input.get("1.0", "end")).strip()
+        task = strip_bidi_controls(task or self.input.get("1.0", "end")).strip()
         if not task:
             task = simpledialog.askstring("Skydive", "بگو روی صفحه چه کاری انجام بدهم:", parent=self.root)
             task = strip_bidi_controls(task or "").strip()
         if not task:
             return
+
+        app_to_launch = None
+        intent = detect_app_intent(task, self.registry)
+        if intent and intent[0] == "launch":
+            app_to_launch = intent[1]
+            if not app_to_launch:
+                candidates = self.registry.search_installed(task, limit=5)
+                if candidates:
+                    names = "\n".join(f"• {item['name']}" for item in candidates)
+                    message = "چند برنامهٔ نزدیک پیدا کردم؛ اسم دقیق برنامه را بگو:\n" + names
+                else:
+                    message = "برنامه‌ای با این درخواست پیدا نکردم. اسم دقیق‌تری بگو یا از دکمهٔ «ثبت» اضافه‌اش کن."
+                self.add_message("AI PARKING • برنامه", message)
+                return
 
         ollama_host = urllib.parse.urlsplit(str(self.cfg.ollama_url)).hostname
         if ollama_host not in {"localhost", "127.0.0.1", "::1"}:
@@ -6596,15 +6617,37 @@ class App:
             self.add_message("AI PARKING • Skydive", f"مدل بینایی «{model}» نصب نیست؛ در Ollama اجرا کن: ollama pull {model}")
             return
 
-        accepted = messagebox.askyesno(
-            "شروع Skydive محلی",
-            "این حالت از صفحه عکس می‌گیرد و برای تحلیل به مدل بینایی محلی می‌فرستد. "
-            "هر کلیک، فشردن کلید یا متن پیش از اجرا جداگانه برای تأیید به تو نشان داده می‌شود.\n\n"
-            "بعد از تأیید، با Alt+Tab پنجرهٔ هدف را فعال کن؛ ۱۰ ثانیه فرصت داری. "
-            "رمز، کد ورود، پرداخت یا ارسال/انتشار پیام را به این حالت نسپار.\n\nشروع شود؟",
-            parent=self.root)
+        launch_note = ""
+        if app_to_launch:
+            launch_note = f"ابتدا برنامهٔ «{app_to_launch}» را از برنامه‌های نصب‌شده پیدا و باز می‌کند.\n\n"
+        if self.pet_overlay:
+            self.pet_overlay.set_topmost(False)
+        try:
+            accepted = messagebox.askyesno(
+                "شروع Skydive محلی",
+                "این حالت از صفحه عکس می‌گیرد و برای تحلیل به مدل بینایی محلی می‌فرستد. "
+                "هر کلیک، فشردن کلید یا متن پیش از اجرا جداگانه برای تأیید به تو نشان داده می‌شود.\n\n"
+                + launch_note
+                + "بعد از تأیید، با Alt+Tab پنجرهٔ هدف را فعال کن؛ ۱۰ ثانیه فرصت داری. "
+                "رمز، کد ورود، پرداخت یا ارسال/انتشار پیام را به این حالت نسپار.\n\nشروع شود؟",
+                parent=self.root)
+        finally:
+            if self.pet_overlay:
+                self.pet_overlay.set_topmost(True)
         if not accepted:
+            if self.pet_overlay:
+                self.pet_overlay.set_status("آماده", ready=True)
             return
+
+        if app_to_launch:
+            try:
+                self.tools.run({"action": "launch_app", "name": app_to_launch})
+                self.add_message("AI PARKING • برنامه", f"«{app_to_launch}» باز شد؛ Skydive پس از شمارش روی پنجرهٔ فعال کار می‌کند.")
+            except Exception as exc:
+                self.add_message("AI PARKING • برنامه", f"بازکردن «{app_to_launch}» ناموفق بود: {exc}")
+                if self.pet_overlay:
+                    self.pet_overlay.set_status("آماده", ready=True)
+                return
 
         self.input.delete("1.0", "end")
         self.stop_speech()
@@ -6616,8 +6659,9 @@ class App:
         self.add_message("YOU", f"🪂 Skydive: {task}")
         self.add_message("AI PARKING • Skydive", "۱۰ ثانیه فرصت داری با Alt+Tab پنجرهٔ هدف را فعال کنی؛ توقف با دکمهٔ ⏹ توقف یا Esc.")
         self.set_status("STARTING SKYDIVE...")
+        if self.pet_overlay:
+            self.pet_overlay.set_status("در حال کار")
         self.skydive_start_job = self.root.after(10000, lambda t=task: self._begin_skydive(t))
-
 
     def _begin_skydive(self, task):
 
@@ -6633,7 +6677,8 @@ class App:
         except Exception as exc:
             self.events.put(("skydive_done", f"error: {exc}"))
             return
-        if (not hwnd or hwnd == self.root.winfo_id() or title == self.root.title()
+        pet_title = self.pet_overlay.window.title() if self.pet_overlay else ""
+        if (not hwnd or hwnd == self.root.winfo_id() or title == self.root.title() or title == pet_title
                 or rect[2] - rect[0] < 300 or rect[3] - rect[1] < 200):
             self.events.put(("skydive_done", "target_missing"))
             return
@@ -6686,7 +6731,13 @@ class App:
             if reason:
                 prompt += f"\n\nدلیل مدل: {reason}"
             prompt += "\n\nفقط اگر پنجره و اقدام درست است، تأیید کن."
-            approved = messagebox.askyesno("تأیید اقدام Skydive", prompt, parent=self.root)
+            if self.pet_overlay:
+                self.pet_overlay.set_topmost(False)
+            try:
+                approved = messagebox.askyesno("تأیید اقدام Skydive", prompt, parent=self.root)
+            finally:
+                if self.pet_overlay:
+                    self.pet_overlay.set_topmost(True)
             if approved and not self.skydive_stop.is_set():
                 if self.skydive_io.activate(hwnd):
                     request["approved"] = True
@@ -6696,6 +6747,8 @@ class App:
         except Exception as exc:
             self.add_message("AI PARKING • Skydive", f"تأیید اقدام ناموفق بود: {exc}")
         finally:
+            if self.pet_overlay:
+                self.pet_overlay.set_topmost(True)
             request["event"].set()
 
 
@@ -6723,6 +6776,8 @@ class App:
             message = texts.get(reason, f"Skydive پایان یافت: {reason}")
         self.add_message("AI PARKING • Skydive", message)
         self.set_status("READY")
+        if self.pet_overlay:
+            self.pet_overlay.set_status("آماده", ready=True)
 
 
 
@@ -7755,143 +7810,116 @@ No arbitrary pin control or undocumented operations exist.
 
 
 
-    def start_voice_input(self):
-
-        """Record and transcribe one short Persian utterance locally; never auto-send it."""
+    def start_voice_skydive(self):
 
         if self.voice_busy or self.busy:
+            self.add_message("AI PARKING • گفتار", "اول کار فعلی را تمام یا متوقف کن.")
+            return
 
+        self.voice_command_mode = True
+        if self.pet_overlay:
+            self.pet_overlay.set_status("آماده‌سازی")
+        self.start_voice_input()
+        if not self.voice_busy:
+            self.voice_command_mode = False
+            if self.pet_overlay:
+                self.pet_overlay.set_status("آماده", ready=True)
+
+
+    def start_voice_input(self):
+
+        """Record and transcribe one short Persian utterance locally."""
+
+        if self.voice_busy or self.busy:
             return
 
         self.stop_speech()
-
         missing = voice_missing_components(VOICE_MODEL_DIR)
-
         if missing:
-
-            self.add_message("AI PARKING • گفتار",
-
-                             "گفتار فارسی هنوز آماده نیست؛ هیچ صدایی ضبط نشد. "
-
-                             "برای فعال‌سازی آفلاین، بسته‌های vosk و sounddevice و مدل فارسی "
-
-                             "vosk-model-small-fa-0.42 لازم‌اند.")
-
+            self.voice_command_mode = False
+            if self.pet_overlay:
+                self.pet_overlay.set_status("مدل صوتی لازم است", ready=True)
+            self.add_message(
+                "AI PARKING • گفتار",
+                "گفتار فارسی آماده نیست؛ بسته‌های vosk و sounddevice و مدل فارسی "
+                "vosk-model-small-fa-0.42 لازم‌اند."
+            )
             return
 
-
-
         self.voice_busy = True
-
         self.voice_btn.configure(text="⏳ آماده‌سازی…", state="disabled")
-
         self.input.configure(state="disabled")
-
         self.send.configure(state="disabled")
-
         self.set_status("VOICE PREPARING")
-
+        if self.pet_overlay:
+            self.pet_overlay.set_status("آماده‌سازی")
         self.add_message("AI PARKING • گفتار", "مدل گفتار در حال آماده شدن است؛ کمی صبر کنید.")
 
-
-
         def worker():
-
             try:
-
                 transcript = record_and_transcribe(
-
                     VOICE_MODEL_DIR,
-
                     max_seconds=7,
-
                     input_device_name=getattr(self.cfg, "voice_input_device", "خودکار"),
-
                     on_listening=lambda: self.events.put(("voice_listening", None)),
-
                 )
-
                 self.events.put(("voice_result", (transcript, "")))
-
             except Exception as exc:
-
                 self.events.put(("voice_result", ("", str(exc))))
 
-
-
         threading.Thread(target=worker, daemon=True, name="PersianVoiceInput").start()
-
 
 
     def on_voice_listening(self):
 
         if not self.voice_busy:
-
             return
-
         self.voice_btn.configure(text="🎙 صحبت کنید…")
-
         self.set_status("LISTENING • FA")
-
+        if self.pet_overlay:
+            self.pet_overlay.set_status("گوش می‌دهم")
         self.add_message("AI PARKING • گفتار",
-
                          "حالا صحبت کنید؛ تا ۷ ثانیه ضبط و فقط روی همین دستگاه پردازش می‌شود.")
-
 
 
     def render_voice_result(self, transcript, error):
 
+        command_mode = self.voice_command_mode
+        self.voice_command_mode = False
         self.voice_busy = False
-
         self.voice_btn.configure(text="🎙 گفتار فارسی", state="normal")
-
         self.input.configure(state="normal")
-
         self.send.configure(state="normal")
 
         if error:
-
             if error.startswith("NO_AUDIO|"):
-
                 device = error.partition("|")[2]
-
                 message = f"صدایی از میکروفون «{device}» نشنیدم. میکروفون را از نظر بی‌صدا بودن بررسی کن و دوباره نزدیک آن صحبت کن."
-
             else:
-
                 message = f"میکروفون در دسترس نبود: {error}. ورودی را در تنظیمات بررسی کن."
-
             self.add_message("AI PARKING • گفتار", message)
-
             self.speak_response(message)
-
         elif not transcript.strip():
-
             message = "صدا رسید، اما کلمه‌ای تشخیص ندادم. نزدیک میکروفون یک جملهٔ کوتاه و شمرده بگو."
-
             self.add_message("AI PARKING • گفتار", message)
-
             self.speak_response(message)
-
+        elif command_mode:
+            self.add_message("YOU", f"🎙 فرمان: {transcript.strip()}")
+            self.start_skydive(transcript.strip())
+            if self.skydive_active:
+                return
         else:
-
             existing = self.input.get("1.0", "end-1c")
-
             separator = " " if existing and not existing[-1].isspace() else ""
-
             self.input.insert("end-1c", separator + transcript.strip())
-
             self.update_input_direction()
-
             self.input.focus_set()
-
             self.add_message("AI PARKING • گفتار",
-
                              "متن به کادر چت اضافه شد؛ برای ارسال، دکمهٔ ارسال را بزنید.")
 
+        if self.pet_overlay:
+            self.pet_overlay.set_status("آماده", ready=True)
         self.set_status("READY")
-
-
 
     def send_message(self):
 
@@ -9458,6 +9486,8 @@ No arbitrary pin control or undocumented operations exist.
 
             pass
 
+        if self.pet_overlay:
+            self.pet_overlay.destroy()
         self.store.close()
 
         self.root.destroy()

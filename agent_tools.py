@@ -318,11 +318,17 @@ class AppRegistry:
         return sorted(ranked, key=lambda item: (-item["score"], item["name"].casefold()))[:limit]
 
     def find(self, text):
-        """Resolve a mentioned app, falling back to indexed Windows app shortcuts."""
+        """Resolve an app name or a common Persian alias to an installed app."""
         t = norm(text).replace(" ", "")
         aliases = {
             "google chrome": ("google chrome", "chrome", "کروم", "گوگلکروم", "مرورگر"),
             "chrome": ("chrome", "کروم", "گوگلکروم"),
+            "calculator": ("calculator", "calc", "ماشین حساب", "ماشین‌حساب", "حسابگر"),
+            "notepad": ("notepad", "نوت‌پد", "نوت پد", "دفترچه یادداشت", "دفترچه‌ یادداشت"),
+            "paint": ("paint", "پینت", "نقاشی"),
+            "file explorer": ("file explorer", "explorer", "فایل اکسپلورر", "مدیریت فایل"),
+            "settings": ("settings", "تنظیمات"),
+            "microsoft edge": ("microsoft edge", "edge", "مایکروسافت اج", "اج"),
         }
         for name in self.apps:
             keys = {norm(name).replace(" ", "")}
@@ -330,7 +336,13 @@ class AppRegistry:
             if any(key and key in t for key in keys):
                 return name
 
-        results = self.search_installed(text, limit=2)
+        search_text = text
+        for canonical, variants in aliases.items():
+            if any(norm(alias).replace(" ", "") in t for alias in variants):
+                search_text = canonical
+                break
+
+        results = self.search_installed(search_text, limit=2)
         if not results:
             return None
         if len(results) > 1 and results[0]["score"] - results[1]["score"] < 0.12:
@@ -341,7 +353,6 @@ class AppRegistry:
         self.apps[chosen["name"]] = chosen["path"]
         self.save()
         return chosen["name"]
-
 
 # ───────────────────────── ابزارهای فایل و برنامه ─────────────────────────
 def _default_opener(path):
