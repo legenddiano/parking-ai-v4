@@ -6600,7 +6600,7 @@ class App:
             "شروع Skydive محلی",
             "این حالت از صفحه عکس می‌گیرد و برای تحلیل به مدل بینایی محلی می‌فرستد. "
             "هر کلیک، فشردن کلید یا متن پیش از اجرا جداگانه برای تأیید به تو نشان داده می‌شود.\n\n"
-            "بعد از شروع، پنجره‌ای را که می‌خواهی روی آن کار شود فعال کن. "
+            "بعد از تأیید، با Alt+Tab پنجرهٔ هدف را فعال کن؛ ۱۰ ثانیه فرصت داری. "
             "رمز، کد ورود، پرداخت یا ارسال/انتشار پیام را به این حالت نسپار.\n\nشروع شود؟",
             parent=self.root)
         if not accepted:
@@ -6614,9 +6614,9 @@ class App:
         self.send.pack_forget()
         self.stop_btn.pack(fill="both", expand=True)
         self.add_message("YOU", f"🪂 Skydive: {task}")
-        self.add_message("AI PARKING • Skydive", "۳ ثانیه فرصت داری پنجرهٔ هدف را فعال کنی؛ توقف با دکمهٔ ⏹ توقف یا Esc.")
+        self.add_message("AI PARKING • Skydive", "۱۰ ثانیه فرصت داری با Alt+Tab پنجرهٔ هدف را فعال کنی؛ توقف با دکمهٔ ⏹ توقف یا Esc.")
         self.set_status("STARTING SKYDIVE...")
-        self.skydive_start_job = self.root.after(3000, lambda t=task: self._begin_skydive(t))
+        self.skydive_start_job = self.root.after(10000, lambda t=task: self._begin_skydive(t))
 
 
     def _begin_skydive(self, task):
@@ -6706,7 +6706,7 @@ class App:
                  "declined": "اقدام رد شد؛ Skydive متوقف شد.",
                  "stopped": "Skydive متوقف شد.",
                  "focus_changed": "پنجرهٔ فعال تغییر کرد؛ برای جلوگیری از اقدام روی پنجرهٔ اشتباه متوقف شد.",
-                 "target_missing": "پنجرهٔ هدف پیدا نشد؛ Skydive شروع نشد.",
+                 "target_missing": "پنجرهٔ هدف فعال نشد؛ احتمالاً برنامه هنوز در جلو بوده. پس از تأیید، با Alt+Tab پنجرهٔ دیگری را انتخاب کن و ۱۰ ثانیه فرصت بده.",
                  "invalid_output": "مدل چند بار اقدام نامعتبر پیشنهاد داد؛ Skydive متوقف شد.",
                  "max_steps": "Skydive به سقف ۴۰ مرحله رسید.",
                  "failsafe": "توقف اضطراری ماوس فعال شد."}
