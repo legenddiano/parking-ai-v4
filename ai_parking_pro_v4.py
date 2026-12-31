@@ -4267,11 +4267,11 @@ def install_clipboard_support(root):
 
 class App:
 
-    COLORS = {"bg": "#0b1220", "panel": "#111a2e", "card": "#151f35", "input": "#0e1729",
+    COLORS = {"bg": "#0a101c", "panel": "#111a29", "card": "#182438", "input": "#0c1523",
 
-              "border": "#263552", "text": "#eef4ff", "muted": "#91a1bd", "green": "#39d98a",
+              "border": "#2b3b54", "hover": "#24344c", "text": "#f2f6fd", "muted": "#a0aec3",
 
-              "blue": "#4da3ff", "red": "#ff5c70", "yellow": "#ffc857"}
+              "green": "#3bd6a0", "blue": "#70aaff", "red": "#fa7186", "yellow": "#f2c86d"}
 
 
 
@@ -4386,7 +4386,7 @@ class App:
 
 
 
-        root.title("parking ai v4")
+        root.title("Parking AI • Local Studio")
 
         root.geometry("1440x900")
 
@@ -4454,14 +4454,16 @@ class App:
         c = self.c
 
         base = bg or c["card"]
+        hover = {c["green"]: "#55e4b0", c["blue"]: "#8abaff",
+                 c["red"]: "#ff8799"}.get(base, c["hover"])
 
         button = tk.Button(parent, text=text, command=cmd, bg=base, fg=fg or c["text"],
 
-                           activebackground=c["border"], activeforeground=c["text"], relief="flat",
+                           activebackground=hover, activeforeground=fg or c["text"], relief="flat",
 
-                           bd=0, cursor="hand2", font=("Segoe UI", 9, "bold"), **kw)
+                           bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 9, "bold"), **kw)
 
-        button.bind("<Enter>", lambda _e: button.configure(bg=c["border"]))
+        button.bind("<Enter>", lambda _e: button.configure(bg=hover))
 
         button.bind("<Leave>", lambda _e: button.configure(bg=base))
 
@@ -4485,25 +4487,36 @@ class App:
 
             pass
 
-        style.configure("TNotebook", background=c["bg"], borderwidth=0)
+        style.configure("TNotebook", background=c["panel"], borderwidth=0, tabmargins=(0, 0, 0, 0))
 
         style.configure("TNotebook.Tab", background=c["card"], foreground=c["muted"],
 
-                        padding=(18, 8), borderwidth=0)
+                        padding=(18, 10), borderwidth=0, font=("Segoe UI", 9, "bold"))
 
-        style.map("TNotebook.Tab", background=[("selected", c["panel"])],
+        style.map("TNotebook.Tab", background=[("selected", c["panel"]), ("active", c["hover"])],
 
-                  foreground=[("selected", c["text"])])
+                  foreground=[("selected", c["blue"]), ("active", c["text"])])
+
+        style.configure("TCombobox", fieldbackground=c["input"], background=c["card"],
+                        foreground=c["text"], arrowcolor=c["muted"], bordercolor=c["border"],
+                        lightcolor=c["border"], darkcolor=c["border"], padding=(7, 5))
+        style.map("TCombobox", fieldbackground=[("readonly", c["input"]), ("focus", c["input"])],
+                  foreground=[("readonly", c["text"])], selectbackground=[("readonly", c["input"])],
+                  selectforeground=[("readonly", c["text"])])
+        style.configure("Vertical.TScrollbar", background=c["card"], troughcolor=c["panel"],
+                        bordercolor=c["panel"], arrowcolor=c["muted"], width=12)
+        style.configure("Horizontal.TScrollbar", background=c["card"], troughcolor=c["panel"],
+                        bordercolor=c["panel"], arrowcolor=c["muted"], width=12)
 
 
 
         head = tk.Frame(r, bg=c["bg"])
 
-        head.pack(fill="x", padx=22, pady=(14, 6))
+        head.pack(fill="x", padx=24, pady=(18, 8))
 
-        self.lbl(head, "parking ai v4", c["text"], 22, True).pack(side="left")
+        self.lbl(head, "Parking AI", c["text"], 23, True).pack(side="left")
 
-        self.lbl(head, "  STUDIO  /  LOCAL AI", c["green"], 9, True).pack(side="left", pady=(10, 0))
+        self.lbl(head, "  STUDIO  /  LOCAL AI", c["green"], 9, True).pack(side="left", pady=(11, 0))
 
         self.btn(head, "⚙ تنظیمات", self.open_settings, padx=12, pady=5).pack(side="right", padx=(10, 0))
 
@@ -4525,7 +4538,7 @@ class App:
 
         self.accent = tk.Canvas(r, height=3, bg=c["bg"], highlightthickness=0)
 
-        self.accent.pack(fill="x", padx=22, pady=(0, 8))
+        self.accent.pack(fill="x", padx=24, pady=(0, 10))
 
         self._accent_phase = 0
 
@@ -4535,7 +4548,7 @@ class App:
 
         body = tk.Frame(r, bg=c["bg"])
 
-        body.pack(fill="both", expand=True, padx=22, pady=(4, 16))
+        body.pack(fill="both", expand=True, padx=24, pady=(4, 18))
 
         body.grid_columnconfigure(1, weight=1)
 
@@ -4605,7 +4618,7 @@ class App:
 
         c = self.c
 
-        side = tk.Frame(parent, bg=c["panel"], highlightbackground=c["border"], highlightthickness=1, width=270)
+        side = tk.Frame(parent, bg=c["panel"], highlightbackground=c["border"], highlightthickness=1, width=278)
 
         side.grid(row=0, column=0, sticky="nsw", padx=(0, 12))
 
@@ -4725,11 +4738,16 @@ class App:
 
         self.chat = tk.Text(wrap, bg=c["bg"], fg=c["text"], insertbackground=c["text"], relief="flat",
 
-                            wrap="word", font=("Segoe UI", 11), padx=18, pady=15, state="disabled")
+                            wrap="word", font=("Segoe UI", 11), padx=22, pady=18, spacing1=2,
+                            spacing3=4, state="disabled")
 
         self.chat.grid(row=0, column=0, sticky="nsew")
 
-        self.chat.tag_configure("speaker", foreground=c["blue"], font=("Segoe UI", 9, "bold"))
+        self.chat.tag_configure("speaker", foreground=c["blue"], font=("Segoe UI", 9, "bold"),
+                                spacing1=13, spacing3=4)
+
+        self.chat.tag_configure("speaker_user", foreground=c["green"], font=("Segoe UI", 9, "bold"),
+                                spacing1=13, spacing3=4)
 
         self.chat.tag_configure("rtl", justify="right")
 
@@ -4747,13 +4765,15 @@ class App:
 
 
 
-        bottom = tk.Frame(panel, bg=c["panel"], height=154)
+        bottom = tk.Frame(panel, bg=c["panel"], height=164,
+                          highlightbackground=c["border"], highlightthickness=1)
         bottom.grid(row=1, column=0, sticky="ew", padx=12, pady=12)
         bottom.grid_columnconfigure(0, weight=1)
         bottom.grid_rowconfigure(0, weight=1)
         bottom.grid_propagate(False)
-        self.input = tk.Text(bottom, bg=c["input"], fg=c["text"], insertbackground=c["text"], relief="flat",
-                             font=("Segoe UI", 11), wrap="word", height=3, padx=12, pady=9)
+        self.input = tk.Text(bottom, bg=c["input"], fg=c["text"], insertbackground=c["blue"], relief="flat",
+                             font=("Segoe UI", 11), wrap="word", height=3, padx=14, pady=11,
+                             highlightthickness=1, highlightbackground=c["border"], highlightcolor=c["blue"])
         self.input.grid(row=0, column=0, sticky="nsew", padx=(0, 9))
         self.input.bind("<Control-Return>", self.enter_send)
         self.input.tag_configure("compose_rtl", justify="right")
@@ -7126,7 +7146,9 @@ No arbitrary pin control or undocumented operations exist.
 
         self._insert("\n")
 
-        self._insert(who + "\n", "speaker")
+        speaker_tag = "speaker_user" if str(who).strip().upper() == "YOU" else "speaker"
+
+        self._insert(who + "\n", speaker_tag)
 
         self._insert(clean_bidi_display(text) + "\n", *(("rtl",) if is_rtl(text) else ()))
 

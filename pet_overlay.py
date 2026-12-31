@@ -5,8 +5,8 @@ import tkinter as tk
 
 
 class ParkingPetOverlay:
-    WIDTH = 150
-    HEIGHT = 174
+    WIDTH = 158
+    HEIGHT = 182
 
     def __init__(self, master, on_voice):
         self.master = master
@@ -19,22 +19,22 @@ class ParkingPetOverlay:
             self.window.attributes("-alpha", 0.97)
         except tk.TclError:
             pass
-        self.window.configure(bg="#0b1424")
+        self.window.configure(bg="#101827")
         self.canvas = tk.Canvas(self.window, width=self.WIDTH, height=self.HEIGHT,
-                                bg="#0b1424", highlightthickness=1,
-                                highlightbackground="#263b5d")
+                                bg="#101827", highlightthickness=1,
+                                highlightbackground="#32445f")
         self.canvas.pack(fill="both", expand=True)
         self._draw_pet()
         self.status_id = self.canvas.create_text(
-            self.WIDTH // 2, 130, text="آماده", fill="#b8c8e2",
+            self.WIDTH // 2, 135, text="آماده", fill="#b9c7dc",
             font=("Segoe UI", 8), anchor="center")
         self.voice_button = tk.Button(
             self.window, text="🎙 فرمان صوتی", command=self.on_voice,
-            font=("Segoe UI", 8, "bold"), bg="#256fc0", fg="white",
-            activebackground="#3488e6", activeforeground="white",
+            font=("Segoe UI", 8, "bold"), bg="#3bd6a0", fg="#081711",
+            activebackground="#55e4b0", activeforeground="#081711",
             relief="flat", bd=0, padx=5, pady=2, takefocus=0)
-        self.canvas.create_window(self.WIDTH // 2, 151, window=self.voice_button,
-                                  width=118, height=25)
+        self.canvas.create_window(self.WIDTH // 2, 158, window=self.voice_button,
+                                  width=126, height=27)
         sw, sh = self.window.winfo_screenwidth(), self.window.winfo_screenheight()
         self.window.geometry(f"{self.WIDTH}x{self.HEIGHT}+{max(8, sw-self.WIDTH-24)}+{max(8, sh-self.HEIGHT-72)}")
         self._drag_offset = None
@@ -46,22 +46,28 @@ class ParkingPetOverlay:
 
     def _draw_pet(self):
         c = self.canvas
-        c.create_oval(39, 105, 111, 119, fill="#080d18", outline="")
-        c.create_oval(46, 83, 104, 119, fill="#397be7", outline="#79a9ff", width=2)
-        c.create_oval(39, 38, 111, 99, fill="#397be7", outline="#79a9ff", width=2)
-        c.create_polygon(48, 48, 44, 25, 63, 38, fill="#397be7", outline="#79a9ff", width=2)
-        c.create_polygon(87, 38, 106, 25, 102, 49, fill="#397be7", outline="#79a9ff", width=2)
-        c.create_oval(54, 60, 67, 74, fill="#9ef8ff", outline="")
-        c.create_oval(83, 60, 96, 74, fill="#9ef8ff", outline="")
-        self._eyes = [c.create_oval(58, 64, 63, 70, fill="#13213c", outline=""),
-                      c.create_oval(87, 64, 92, 70, fill="#13213c", outline="")]
-        c.create_arc(65, 70, 85, 87, start=205, extent=130, style="arc",
-                     outline="#d7faff", width=2)
-        c.create_rectangle(57, 91, 93, 108, fill="#2059a8", outline="#91b8ff", width=1)
-        c.create_oval(69, 95, 81, 107, fill="#8ff4ff", outline="")
-        c.create_oval(44, 112, 65, 125, fill="#397be7", outline="#79a9ff", width=1)
-        c.create_oval(85, 112, 106, 125, fill="#397be7", outline="#79a9ff", width=1)
-        c.create_text(self.WIDTH // 2, 14, text="PARKI", fill="#dceaff",
+        center = self.WIDTH // 2
+        c.create_oval(24, 25, 134, 132, outline="#213650", width=2)
+        c.create_oval(43, 111, 115, 126, fill="#080d18", outline="")
+        c.create_line(center, 35, center, 25, fill="#91b8ff", width=3)
+        c.create_oval(center - 5, 18, center + 5, 28, fill="#3bd6a0", outline="#a0f2d4")
+        c.create_oval(42, 82, 116, 122, fill="#397be7", outline="#93b9ff", width=2)
+        c.create_oval(36, 57, 48, 74, fill="#2d64bd", outline="#83aaff", width=1)
+        c.create_oval(110, 57, 122, 74, fill="#2d64bd", outline="#83aaff", width=1)
+        c.create_oval(41, 34, 117, 101, fill="#397be7", outline="#93b9ff", width=2)
+        c.create_oval(57, 56, 71, 72, fill="#a0fff2", outline="")
+        c.create_oval(87, 56, 101, 72, fill="#a0fff2", outline="")
+        self._eyes = [c.create_oval(62, 61, 67, 67, fill="#13213c", outline=""),
+                      c.create_oval(92, 61, 97, 67, fill="#13213c", outline="")]
+        c.create_arc(68, 67, 90, 86, start=205, extent=130, style="arc",
+                     outline="#e0fff9", width=2)
+        c.create_polygon(63, 91, 95, 91, 101, 97, 101, 106, 95, 112, 63, 112,
+                         57, 106, 57, 97, smooth=True, fill="#2059a8",
+                         outline="#91b8ff", width=1)
+        c.create_oval(73, 95, 85, 107, fill="#9ff6ed", outline="")
+        c.create_oval(39, 111, 63, 127, fill="#397be7", outline="#93b9ff", width=1)
+        c.create_oval(95, 111, 119, 127, fill="#397be7", outline="#93b9ff", width=1)
+        c.create_text(center, 12, text="PARKI", fill="#e5efff",
                       font=("Segoe UI", 8, "bold"))
 
     def _schedule_blink(self, delay):
