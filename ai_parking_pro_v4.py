@@ -4269,11 +4269,12 @@ def install_clipboard_support(root):
 
 class App:
 
-    COLORS = {"bg": "#0a101c", "panel": "#111a29", "card": "#182438", "input": "#0c1523",
+    COLORS = {"bg": "#070b12", "panel": "#0c131d", "card": "#111d2a", "input": "#08111b",
 
-              "border": "#2b3b54", "hover": "#24344c", "text": "#f2f6fd", "muted": "#a0aec3",
+              "border": "#203848", "hover": "#173447", "text": "#eaf7ff", "muted": "#8fa5b8",
 
-              "green": "#3bd6a0", "blue": "#70aaff", "red": "#fa7186", "yellow": "#f2c86d"}
+              "green": "#48e3c4", "blue": "#27d8f2", "red": "#ff697d", "yellow": "#ffbc68",
+              "purple": "#9787ff", "chip": "#0c252f", "chip_alt": "#122033"}
 
 
 
@@ -4422,14 +4423,11 @@ class App:
         self.load_recent_events()
 
         self.add_message("AI PARKING",
-
-                         "سلام 👋 نسخه v4 آماده است.\n"
-
-                         "دستورها: /status  /clear  /export  /dv  /help\n"
-
-                         "مثال‌ها: «سرچ کن سلام و درباره‌اش توضیح بده» • «گیت رو باز کن» • «توقف» • «فایل main.py رو بخون» • «<نام بازی> رو بازی کن»\n"
-
-                         "برنامه/بازی را اول با دکمه «ثبت» در نوار کناری اضافه کن. هر عملیات قبل از اجرا تأیید می‌گیرد.")
+                         "سلام؛ سیستم آماده است.\n\n"
+                         "از من دربارهٔ پارکینگ بپرس، فایل بخوان، برنامه باز کن یا با Arduino کار کن.\n"
+                         "نمونه: «گیت را باز کن»  •  «فایل main.py را بخوان»  •  «این صفحه را بررسی کن»\n\n"
+                         "برای کنترل صفحه، Skydive را بزن. هنگام اجرا هم می‌توانی سؤال بپرسی؛ با برگشت به پنجرهٔ هدف ادامه می‌دهد.\n"
+                         "راهنمای دستورها: /help")
 
         self.reindex()
 
@@ -4466,12 +4464,15 @@ class App:
         c = self.c
 
         base = bg or c["card"]
-        hover = {c["green"]: "#55e4b0", c["blue"]: "#8abaff",
-                 c["red"]: "#ff8799"}.get(base, c["hover"])
+        hover = {c["green"]: "#69efd3", c["blue"]: "#61eaff",
+                 c["red"]: "#ff899b"}.get(base, c["hover"])
+        button_fg = fg or c["text"]
+        if base == c["blue"] and str(button_fg).lower() in {"white", "#fff", "#ffffff"}:
+            button_fg = "#06131a"
 
-        button = tk.Button(parent, text=text, command=cmd, bg=base, fg=fg or c["text"],
+        button = tk.Button(parent, text=text, command=cmd, bg=base, fg=button_fg,
 
-                           activebackground=hover, activeforeground=fg or c["text"], relief="flat",
+                           activebackground=hover, activeforeground=button_fg, relief="flat",
 
                            bd=0, highlightthickness=0, cursor="hand2", font=("Segoe UI", 9, "bold"), **kw)
 
@@ -4488,6 +4489,7 @@ class App:
         c, r = self.c, self.root
 
         r.configure(bg=c["bg"])
+        r.option_add("*Font", ("Segoe UI", 9))
 
         style = ttk.Style()
 
@@ -4503,7 +4505,7 @@ class App:
 
         style.configure("TNotebook.Tab", background=c["card"], foreground=c["muted"],
 
-                        padding=(18, 10), borderwidth=0, font=("Segoe UI", 9, "bold"))
+                        padding=(20, 12), borderwidth=0, font=("Segoe UI", 9, "bold"))
 
         style.map("TNotebook.Tab", background=[("selected", c["panel"]), ("active", c["hover"])],
 
@@ -4522,13 +4524,25 @@ class App:
 
 
 
-        head = tk.Frame(r, bg=c["bg"])
+        head = tk.Frame(r, bg=c["panel"], highlightbackground=c["border"], highlightthickness=1)
 
-        head.pack(fill="x", padx=24, pady=(18, 8))
+        head.pack(fill="x", padx=22, pady=(16, 8))
 
-        self.lbl(head, "Parking AI", c["text"], 23, True).pack(side="left")
+        brand = tk.Canvas(head, width=54, height=54, bg=c["panel"], highlightthickness=0)
+        brand.create_oval(5, 5, 49, 49, outline=c["border"], width=1)
+        brand.create_oval(10, 10, 44, 44, outline=c["blue"], width=2)
+        brand.create_oval(17, 17, 37, 37, outline=c["purple"], width=1)
+        brand.create_oval(22, 22, 32, 32, fill=c["green"], outline="")
+        brand.create_line(27, 1, 27, 9, fill=c["green"], width=2)
+        brand.create_line(27, 45, 27, 53, fill=c["green"], width=2)
+        brand.create_line(1, 27, 9, 27, fill=c["green"], width=2)
+        brand.create_line(45, 27, 53, 27, fill=c["green"], width=2)
+        brand.pack(side="left", padx=(14, 10), pady=4)
 
-        self.lbl(head, "  STUDIO  /  LOCAL AI", c["green"], 9, True).pack(side="left", pady=(11, 0))
+        title_block = tk.Frame(head, bg=c["panel"])
+        title_block.pack(side="left", pady=8)
+        self.lbl(title_block, "PARKING AI", c["text"], 20, True).pack(anchor="w")
+        self.lbl(title_block, "LOCAL CONTROL  /  AI STUDIO", c["blue"], 8, True).pack(anchor="w", pady=(2, 0))
 
         self.btn(head, "⚙ تنظیمات", self.open_settings, padx=12, pady=5).pack(side="right", padx=(10, 0))
 
@@ -4538,17 +4552,20 @@ class App:
 
         self.voice_output_btn.pack(side="right", padx=(8, 0))
 
-        self.status = self.lbl(head, "● READY", c["green"], 10, True)
+        self.status = self.lbl(head, "READY", c["green"], 9, True, bg=c["chip"],
+                               padx=11, pady=5, highlightthickness=1, highlightbackground=c["border"])
 
         self.status.pack(side="right", padx=(10, 0))
 
-        self.ollama_label = self.lbl(head, "OLLAMA ● …", c["muted"], 9, True)
+        self.ollama_label = self.lbl(head, "OLLAMA  ·  …", c["muted"], 8, True, bg=c["chip_alt"],
+                                     padx=11, pady=5, highlightthickness=1,
+                                     highlightbackground=c["border"])
 
         self.ollama_label.pack(side="right", padx=10)
 
 
 
-        self.accent = tk.Canvas(r, height=3, bg=c["bg"], highlightthickness=0)
+        self.accent = tk.Canvas(r, height=2, bg=c["bg"], highlightthickness=0)
 
         self.accent.pack(fill="x", padx=24, pady=(0, 10))
 
@@ -4560,7 +4577,7 @@ class App:
 
         body = tk.Frame(r, bg=c["bg"])
 
-        body.pack(fill="both", expand=True, padx=24, pady=(4, 18))
+        body.pack(fill="both", expand=True, padx=22, pady=(4, 16))
 
         body.grid_columnconfigure(1, weight=1)
 
@@ -4614,15 +4631,15 @@ class App:
 
         self.accent.delete("all")
 
-        self.accent.create_rectangle(0, 1, width, 3, fill=self.c["border"], outline="")
+        self.accent.create_rectangle(0, 0, width, 2, fill=self.c["border"], outline="")
 
         segment = max(80, width // 5)
 
         x = int((width + segment) * self._accent_phase / 120) - segment
 
-        self.accent.create_rectangle(x, 0, x + segment, 3, fill=self.c["blue"], outline="")
+        self.accent.create_rectangle(x, 0, x + segment, 2, fill=self.c["blue"], outline="")
 
-        self.root.after(35, self._animate_accent)
+        self.root.after(50, self._animate_accent)
 
 
 
@@ -4636,15 +4653,15 @@ class App:
 
         side.pack_propagate(False)
 
-        self.lbl(side, "CONTROL CENTER", c["text"], 11, True).pack(anchor="w", padx=18, pady=(18, 3))
+        self.lbl(side, "CONTROL DECK", c["blue"], 10, True).pack(anchor="w", padx=16, pady=(15, 3))
 
-        self.lbl(side, "سیستم و Arduino").pack(anchor="w", padx=18, pady=(0, 12))
+        self.lbl(side, "سیستم پارکینگ  •  کنترل زنده", c["muted"], 8).pack(anchor="w", padx=16, pady=(0, 10))
 
 
 
-        card = tk.Frame(side, bg=c["card"])
+        card = tk.Frame(side, bg=c["card"], highlightbackground=c["border"], highlightthickness=1)
 
-        card.pack(fill="x", padx=12, pady=5)
+        card.pack(fill="x", padx=10, pady=5)
 
         self.lbl(card, "ARDUINO", size=8, bold=True).pack(anchor="w", padx=12, pady=(10, 3))
 
@@ -4680,9 +4697,9 @@ class App:
 
 
 
-        kb = tk.Frame(side, bg=c["card"])
+        kb = tk.Frame(side, bg=c["card"], highlightbackground=c["border"], highlightthickness=1)
 
-        kb.pack(fill="x", padx=12, pady=(8, 5))
+        kb.pack(fill="x", padx=10, pady=(8, 5))
 
         self.lbl(kb, "KNOWLEDGE BASE", size=8, bold=True).pack(anchor="w", padx=12, pady=(9, 2))
 
@@ -4702,9 +4719,9 @@ class App:
 
 
 
-        apps = tk.Frame(side, bg=c["card"])
+        apps = tk.Frame(side, bg=c["card"], highlightbackground=c["border"], highlightthickness=1)
 
-        apps.pack(fill="x", padx=12, pady=(0, 5))
+        apps.pack(fill="x", padx=10, pady=(0, 5))
 
         self.lbl(apps, "GAMES / APPS", size=8, bold=True).pack(anchor="w", padx=12, pady=(9, 2))
 
@@ -4720,9 +4737,9 @@ class App:
 
 
 
-        self.dev = self.lbl(side, "DEVELOPER MODE: OFF", size=8, bold=True)
+        self.dev = self.lbl(side, "DEVELOPER MODE  ·  OFF", c["muted"], size=8, bold=True)
 
-        self.dev.pack(anchor="w", padx=18, pady=(16, 6))
+        self.dev.pack(anchor="w", padx=16, pady=(14, 6))
 
         self.model_label = self.lbl(side, f"{self.cfg.model}", size=8)
 
@@ -4740,20 +4757,25 @@ class App:
 
         panel.grid_rowconfigure(0, weight=1)
 
-        wrap = tk.Frame(panel, bg=c["bg"])
+        wrap = tk.Frame(panel, bg=c["panel"], highlightbackground=c["border"], highlightthickness=1)
 
         wrap.grid(row=0, column=0, sticky="nsew", padx=10, pady=(10, 0))
 
-        wrap.grid_rowconfigure(0, weight=1)
+        wrap.grid_rowconfigure(1, weight=1)
 
         wrap.grid_columnconfigure(0, weight=1)
+
+        feed_head = tk.Frame(wrap, bg=c["panel"])
+        feed_head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=16, pady=(10, 3))
+        self.lbl(feed_head, "LIVE CONSOLE", c["blue"], 8, True).pack(side="left")
+        self.lbl(feed_head, "گفت‌وگوی محلی  •  پاسخ با Ollama", c["muted"], 8).pack(side="right")
 
         self.chat = tk.Text(wrap, bg=c["bg"], fg=c["text"], insertbackground=c["text"], relief="flat",
 
                             wrap="word", font=("Segoe UI", 11), padx=22, pady=18, spacing1=2,
                             spacing3=4, state="disabled")
 
-        self.chat.grid(row=0, column=0, sticky="nsew")
+        self.chat.grid(row=1, column=0, sticky="nsew", padx=(8, 0), pady=(0, 8))
 
         self.chat.tag_configure("speaker", foreground=c["blue"], font=("Segoe UI", 9, "bold"),
                                 spacing1=13, spacing3=4)
@@ -4771,7 +4793,7 @@ class App:
 
         sb = ttk.Scrollbar(wrap, command=self.chat.yview)
 
-        sb.grid(row=0, column=1, sticky="ns")
+        sb.grid(row=1, column=1, sticky="ns", pady=(0, 8))
 
         self.chat.configure(yscrollcommand=sb.set)
 
@@ -4819,7 +4841,7 @@ class App:
         self.skydive_btn.pack(side="left", padx=(0, 8))
         self.image_attachment_label = self.lbl(image_tools, "عکسی پیوست نیست", size=8)
         self.image_attachment_label.pack(side="left", fill="x", expand=True)
-        self.lbl(bottom, "Enter = خط جدید  •  Ctrl+Enter = ارسال  •  Esc = توقف  •  عکس هنگام ارسال به Ollama تنظیم‌شده می‌رود",
+        self.lbl(bottom, "Enter = خط جدید  •  Ctrl+Enter = ارسال  •  Esc = توقف  •  حین Skydive سؤال هم بپرس",
                  size=8).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
 
@@ -4828,17 +4850,19 @@ class App:
 
         c = self.c
 
-        f = tk.Frame(parent, bg=c["card"])
+        f = tk.Frame(parent, bg=c["card"], highlightthickness=1, highlightbackground=c["border"])
 
         f.grid(row=0, column=col, sticky="nsew", padx=5)
 
         parent.grid_columnconfigure(col, weight=1, uniform="stat")
 
-        self.lbl(f, title, size=8, bold=True).pack(anchor="w", padx=12, pady=(9, 0))
+        tk.Frame(f, bg=c["blue"], height=2).pack(fill="x")
+
+        self.lbl(f, title, c["muted"], size=8, bold=True).pack(anchor="w", padx=12, pady=(8, 1))
 
         value = self.lbl(f, "—", c["text"], 17, True)
 
-        value.pack(anchor="w", padx=12, pady=(0, 9))
+        value.pack(anchor="w", padx=12, pady=(0, 8))
 
         return value
 
@@ -4914,17 +4938,18 @@ class App:
 
         low.grid_rowconfigure(1, weight=1)
 
-        self.lbl(low, "OCCUPANCY • LAST 60 MIN", size=8, bold=True).grid(row=0, column=0, sticky="w", padx=6)
+        self.lbl(low, "OCCUPANCY  /  LAST 60 MIN", c["blue"], size=8, bold=True).grid(row=0, column=0, sticky="w", padx=6)
 
-        self.lbl(low, "RECENT EVENTS", size=8, bold=True).grid(row=0, column=1, sticky="w", padx=6)
+        self.lbl(low, "RECENT EVENTS", c["purple"], size=8, bold=True).grid(row=0, column=1, sticky="w", padx=6)
 
-        self.chart = tk.Canvas(low, bg=c["card"], highlightthickness=0, height=170)
+        self.chart = tk.Canvas(low, bg=c["card"], highlightthickness=1,
+                               highlightbackground=c["border"], height=170)
 
         self.chart.grid(row=1, column=0, sticky="nsew", padx=5, pady=4)
 
         self.chart.bind("<Configure>", lambda e: self.refresh_chart())
 
-        self.events_list = tk.Listbox(low, bg=c["card"], fg=c["text"], relief="flat", highlightthickness=0,
+        self.events_list = tk.Listbox(low, bg=c["card"], fg=c["text"], relief="flat", highlightthickness=1,
 
                                       font=("Consolas", 10), activestyle="none", selectbackground=c["border"])
 
@@ -5484,9 +5509,10 @@ class App:
 
         self.lbl(bar, "خطوط زرد = فرمت ناشناخته (اگر داشبورد داده نمی‌گیرد اینجا را نگاه کن)", size=8).pack(side="left", padx=8)
 
-        self.serial_text = tk.Text(panel, bg=c["bg"], fg=c["text"], relief="flat", font=("Consolas", 10),
+        self.serial_text = tk.Text(panel, bg=c["input"], fg=c["text"], relief="flat", font=("Consolas", 10),
 
-                                   state="disabled", wrap="none", padx=10, pady=8)
+                                   state="disabled", wrap="none", padx=12, pady=10,
+                                   highlightthickness=1, highlightbackground=c["border"])
 
         self.serial_text.grid(row=1, column=0, sticky="nsew", padx=12)
 
@@ -5500,9 +5526,10 @@ class App:
 
         tx.grid_columnconfigure(0, weight=1)
 
-        self.tx_entry = tk.Entry(tx, bg=c["input"], fg=c["text"], insertbackground=c["text"], relief="flat",
+        self.tx_entry = tk.Entry(tx, bg=c["input"], fg=c["text"], insertbackground=c["blue"], relief="flat",
 
-                                 font=("Consolas", 10))
+                                 font=("Consolas", 10), highlightthickness=1,
+                                 highlightbackground=c["border"], highlightcolor=c["blue"])
 
         self.tx_entry.grid(row=0, column=0, sticky="ew", ipady=6, padx=(0, 8))
 
@@ -5538,7 +5565,9 @@ class App:
 
         self.ai_arduino_input = tk.Entry(entryrow, bg=c["input"], fg=c["text"],
 
-                                         insertbackground=c["text"], relief="flat", font=("Segoe UI", 11))
+                                         insertbackground=c["blue"], relief="flat", font=("Segoe UI", 11),
+                                         highlightthickness=1, highlightbackground=c["border"],
+                                         highlightcolor=c["blue"])
 
         self.ai_arduino_input.grid(row=0, column=0, sticky="ew", ipady=9, padx=(0, 8))
 
@@ -5546,9 +5575,10 @@ class App:
 
         self.btn(entryrow, "تفسیر فرمان", self.translate_ai_arduino, bg=c["blue"], fg="#ffffff").grid(row=0, column=1)
 
-        self.ai_arduino_result = tk.Text(panel, bg=c["bg"], fg=c["text"], relief="flat",
+        self.ai_arduino_result = tk.Text(panel, bg=c["input"], fg=c["text"], relief="flat",
 
-                                         wrap="word", font=("Segoe UI", 10), padx=12, pady=12, height=12)
+                                         wrap="word", font=("Segoe UI", 10), padx=14, pady=12, height=12,
+                                         highlightthickness=1, highlightbackground=c["border"])
 
         self.ai_arduino_result.grid(row=3, column=0, sticky="nsew", padx=16, pady=10)
 
@@ -5622,9 +5652,11 @@ class App:
 
             row=0, column=0, sticky="w", pady=(0, 5))
 
-        self.system_request = tk.Text(body, height=4, bg=c["input"], fg=c["text"], insertbackground=c["text"],
+        self.system_request = tk.Text(body, height=4, bg=c["input"], fg=c["text"], insertbackground=c["blue"],
 
-                                      relief="flat", wrap="word", font=("Segoe UI", 10), padx=10, pady=8)
+                                      relief="flat", wrap="word", font=("Segoe UI", 10), padx=12, pady=10,
+                                      highlightthickness=1, highlightbackground=c["border"],
+                                      highlightcolor=c["blue"])
 
         self.system_request.grid(row=1, column=0, sticky="nsew")
 
@@ -5644,9 +5676,10 @@ class App:
 
         self.btn(actions, "پاک‌کردن نتیجه", self.clear_system_result).pack(side="left")
 
-        self.system_result = tk.Text(panel, height=10, bg=c["bg"], fg=c["text"], relief="flat",
+        self.system_result = tk.Text(panel, height=10, bg=c["input"], fg=c["text"], relief="flat",
 
-                                     wrap="word", font=("Consolas", 9), padx=12, pady=10)
+                                     wrap="word", font=("Consolas", 9), padx=14, pady=12,
+                                     highlightthickness=1, highlightbackground=c["border"])
 
         self.system_result.grid(row=4, column=0, sticky="nsew", padx=16, pady=(0, 16))
 
@@ -9524,7 +9557,7 @@ No arbitrary pin control or undocumented operations exist.
 
         if not ok:
 
-            self.ollama_label.config(text="OLLAMA ● offline", fg=c["red"])
+            self.ollama_label.config(text="OLLAMA  ·  OFFLINE", fg=c["red"])
 
             return
 
@@ -9532,11 +9565,11 @@ No arbitrary pin control or undocumented operations exist.
 
         if found:
 
-            self.ollama_label.config(text="OLLAMA ● online • model ✓", fg=c["green"])
+            self.ollama_label.config(text="OLLAMA  ·  ONLINE", fg=c["green"])
 
         else:
 
-            self.ollama_label.config(text=f"OLLAMA ● online • مدل {self.cfg.model} نصب نیست", fg=c["yellow"])
+            self.ollama_label.config(text=f"MODEL MISSING  ·  {self.cfg.model}", fg=c["yellow"])
 
 
 
